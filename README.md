@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Yearbook — End-Year Photo Voting
 
-## Getting Started
+Anonymous end-of-year photo album with an admin voting dashboard. Built with Next.js 16 App Router, React 19, TypeScript, and Tailwind CSS 4.
 
-First, run the development server:
+## Run locally
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Configure an admin password and cookie-signing secret in `.env.local` before starting:
+
+```env
+ADMIN_PASSWORD=use-a-long-unique-password
+ADMIN_SECRET=use-a-different-random-secret
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then run:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm install
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Open http://localhost:3000. Admin dashboard: http://localhost:3000/admin. Uploaded images and JSON records live in `public/uploads/` and `data/`; both are git-ignored. Use a persistent writable filesystem and a single Node server/container. Local JSON storage is not suitable for serverless or multiple instances.
 
-## Learn More
+## Features
 
-To learn more about Next.js, take a look at the following resources:
+- Anonymous gallery and image uploads (JPG, PNG, WEBP; 8 MB max).
+- Server-side image signature/type validation, generated filenames, required photo names.
+- One vote per visitor using HTTP-only cookie and server-side records.
+- Admin-only voting ranking with total photos, total votes, and most-voted photo.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Anonymous votes are not identity-proof. Visitors can bypass the limit by clearing cookies, switching devices, or using automated clients. Local JSON files also lack cross-process locking; simultaneous requests or multiple instances can race. For stronger enforcement, use a database with unique constraints, rate limiting, and shared object storage.
