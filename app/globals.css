@@ -283,6 +283,27 @@ a {
   border: 1px solid var(--line);
   padding: 22px 25px;
 }
+.upload-closed {
+  background: #fffefa;
+  border: 1px solid var(--line);
+  padding: clamp(28px, 5vw, 52px);
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+.upload-closed::before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border: 1px solid var(--line);
+  pointer-events: none;
+}
+.upload-closed-sparkle { display: block; color: var(--orange); font-size: 38px; }
+.upload-closed-label { color: var(--muted); font-size: 10px; letter-spacing: .18em; }
+.upload-closed h3 { margin: 18px 0; font: 36px/1.1 Georgia, serif; }
+.upload-closed h3 em { color: var(--orange); font-weight: normal; }
+.upload-section > .upload-closed > p { max-width: 340px; margin: 0 auto 24px; }
+.upload-closed a { color: var(--ink); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
 .upload-drop {
   min-height: 176px;
   border: 1px dashed #c9c9bb;
@@ -702,6 +723,16 @@ a {
 .admin-table-wrap td {
   font-size: 12px;
 }
+.admin-delete {
+  border: 1px solid #b44435;
+  background: transparent;
+  color: #a22e20;
+  padding: 8px 12px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.admin-delete:disabled { opacity: .5; cursor: wait; }
 .admin-thumb {
   width: 58px;
   height: 44px;
@@ -791,6 +822,18 @@ a {
     padding: 25px;
   }
 }
+.voting-locked {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 30px;
+  padding: 24px;
+  border: 1px dashed var(--line);
+  background: #f2f0e9;
+}
+.voting-locked > span { color: var(--orange); font-size: 36px; }
+.voting-locked strong { font: 22px Georgia, serif; }
+.voting-locked p { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
 .deadline-card {
   border: 1px solid var(--line);
   background: #fffefa;
@@ -817,6 +860,21 @@ a {
   background: var(--paper);
   min-width: 0;
 }
+.date-time-picker { max-width: 380px; }
+.date-time-picker .rdp-root {
+  --rdp-accent-color: var(--green);
+  --rdp-accent-background-color: #e7eee8;
+  --rdp-day-width: 38px;
+  --rdp-day-height: 38px;
+  --rdp-day_button-width: 36px;
+  --rdp-day_button-height: 36px;
+  margin: 8px 0;
+}
+.date-time-picker .rdp-selected .rdp-day_button { background: var(--green); color: white; }
+.date-time-picker .rdp-button_previous, .date-time-picker .rdp-button_next { cursor: pointer; }
+.date-time-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.date-time-fields label { display: block; margin-bottom: 6px; }
+.date-time-fields input { width: 100%; }
 .duration-row {
   display: grid;
   grid-template-columns: 1fr 1fr;

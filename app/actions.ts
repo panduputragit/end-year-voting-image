@@ -6,6 +6,7 @@ import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { connection } from "next/server";
+import { isUploadClosed } from "./upload-status";
 
 type Gender = "female" | "male";
 type ImageRecord = {
@@ -19,7 +20,7 @@ type ImageRecord = {
 };
 type VoteRecord = { visitorId: string; imageId: string; category?: string; createdAt: string };
 const categoryOf = (image?: ImageRecord) => image?.gender ?? "none";
-type SiteSettings = { votingDeadline: string | null; winners?: Partial<Record<Gender, string>> };
+type SiteSettings = { votingDeadline: string | null; uploadClosed?: boolean; uploadDeadline?: string | null; winners?: Partial<Record<Gender, string>> };
 
 let writeQueue = Promise.resolve();
 function serialize<T>(task: () => Promise<T>): Promise<T> {
@@ -112,6 +113,48 @@ export async function adminLogout() {
   revalidatePath("/admin");
 }
 
+export async function setUploadDeadline(formData: FormData) {
+  if (!isAdminToken((await cookies()).get("admin")?.value)) return { error: "Unauthorized." };
+  const value = formData.get("deadline");
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value))
+    return { error: "Pilih tanggal dan jam yang valid." };
+  const time = new Date(value).getTime();
+  if (!Number.isFinite(time) || time <= Date.now()) return { error: "Waktu penutupan harus di masa depan." };
+  const saved = await serialize(async () => {
+    if (isUploadClosed(await readSettings())) return false;
+    await writeSettings({ uploadDeadline: new Date(time).toISOString(), uploadClosed: false });
+    return true;
+  });
+  if (!saved) return { error: "Buka upload foto terlebih dahulu." };
+  revalidatePath("/");
+  revalidatePath("/admin");
+  return { success: true };
+}
+
+export async function clearUploadDeadline() {
+  if (!isAdminToken((await cookies()).get("admin")?.value)) return { error: "Unauthorized." };
+  await serialize(() => writeSettings({ uploadDeadline: null, uploadClosed: false }));
+  revalidatePath("/");
+  revalidatePath("/admin");
+  return { success: true };
+}
+
+export async function closeUpload() {
+  if (!isAdminToken((await cookies()).get("admin")?.value)) return { error: "Unauthorized." };
+  await serialize(() => writeSettings({ uploadDeadline: new Date().toISOString(), uploadClosed: false }));
+  revalidatePath("/");
+  revalidatePath("/admin");
+  return { success: true };
+}
+
+export async function closeVoting() {
+  if (!isAdminToken((await cookies()).get("admin")?.value)) return { error: "Unauthorized." };
+  await serialize(() => writeSettings({ votingDeadline: new Date().toISOString() }));
+  revalidatePath("/");
+  revalidatePath("/admin");
+  return { success: true };
+}
+
 export async function setVotingDeadline(formData: FormData) {
   if (!isAdminToken((await cookies()).get("admin")?.value)) return { error: "Unauthorized." };
   const value = formData.get("deadline");
@@ -125,7 +168,13 @@ export async function setVotingDeadline(formData: FormData) {
     if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now())
       return { error: "Waktu penutupan harus di masa depan." };
   }
-  await writeSettings({ votingDeadline: value ? new Date(String(value)).toISOString() : null });
+  const saved = await serialize(async () => {
+    const { votingDeadline } = await readSettings();
+    if (votingDeadline && Date.now() >= new Date(votingDeadline).getTime()) return false;
+    await writeSettings({ votingDeadline: value ? new Date(String(value)).toISOString() : null });
+    return true;
+  });
+  if (!saved) return { error: "Buka voting terlebih dahulu." };
   revalidatePath("/");
   revalidatePath("/admin");
   return { success: true };
@@ -144,7 +193,13 @@ export async function setVotingDuration(formData: FormData) {
     amount * multiplier > 365 * 86_400_000
   )
     return { error: "Masukkan durasi yang valid (maksimal 365 hari)." };
-  await writeSettings({ votingDeadline: new Date(Date.now() + amount * multiplier).toISOString() });
+  const saved = await serialize(async () => {
+    const { votingDeadline } = await readSettings();
+    if (votingDeadline && Date.now() >= new Date(votingDeadline).getTime()) return false;
+    await writeSettings({ votingDeadline: new Date(Date.now() + amount * multiplier).toISOString() });
+    return true;
+  });
+  if (!saved) return { error: "Buka voting terlebih dahulu." };
   revalidatePath("/");
   revalidatePath("/admin");
   return { success: true };
@@ -152,7 +207,7 @@ export async function setVotingDuration(formData: FormData) {
 
 export async function clearVotingDeadline() {
   if (!isAdminToken((await cookies()).get("admin")?.value)) return { error: "Unauthorized." };
-  await writeSettings({ votingDeadline: null });
+  await serialize(() => writeSettings({ votingDeadline: null }));
   revalidatePath("/");
   revalidatePath("/admin");
   return { success: true };
@@ -163,16 +218,56 @@ export async function setManualWinner(formData: FormData) {
   const gender = formData.get("gender");
   const imageId = formData.get("imageId");
   if (gender !== "female" && gender !== "male") return { error: "Kategori tidak valid." };
-  const settings = await readSettings().catch(() => ({ votingDeadline: null }) as SiteSettings);
-  const winners = { ...settings.winners };
-  if (imageId === "") delete winners[gender];
-  else {
-    const images = await loadRecords<ImageRecord>(recordsFile).catch(() => []);
-    if (!images.some((image) => image.id === imageId && image.gender === gender))
-      return { error: "Foto tidak ditemukan atau kategorinya tidak sesuai." };
-    winners[gender] = String(imageId);
+  const saved = await serialize(async () => {
+    const settings = await readSettings();
+    const winners = { ...settings.winners };
+    if (imageId === "") delete winners[gender];
+    else {
+      const images = await loadRecords<ImageRecord>(recordsFile);
+      if (!images.some((image) => image.id === imageId && image.gender === gender)) return false;
+      winners[gender] = String(imageId);
+    }
+    await writeSettings({ winners });
+    return true;
+  });
+  if (!saved) return { error: "Foto tidak ditemukan atau kategorinya tidak sesuai." };
+  revalidatePath("/");
+  revalidatePath("/admin");
+  return { success: true };
+}
+
+export async function deleteImage(imageId: string) {
+  if (!isAdminToken((await cookies()).get("admin")?.value)) return { error: "Unauthorized." };
+  if (typeof imageId !== "string" || !/^[a-f0-9-]{36}$/i.test(imageId)) return { error: "Foto tidak valid." };
+  try {
+    const result = await serialize(async () => {
+      const images = await loadRecords<ImageRecord>(recordsFile);
+      const image = images.find((entry) => entry.id === imageId);
+      if (!image) return false;
+      const votes = await loadRecords<VoteRecord>(votesFile);
+      // Preserve category quotas for votes created before categories were recorded.
+      const updatedVotes = votes.map((vote) => vote.imageId === imageId && !vote.category
+        ? { ...vote, category: categoryOf(image) } : vote);
+      await writeFile(votesFile, JSON.stringify(updatedVotes));
+      await writeFile(recordsFile, JSON.stringify(images.filter((entry) => entry.id !== imageId)));
+      // ponytail: a failed file cleanup leaves an orphan; remove it manually from uploads.
+      if (path.basename(image.file) !== image.file) return "orphan";
+      try {
+        await unlink(path.join(uploadsDir, image.file));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") return "orphan";
+      }
+      return "deleted";
+    });
+    if (!result) return { error: "Foto tidak ditemukan." };
+    if (result === "orphan") {
+      revalidatePath("/");
+      revalidatePath("/admin");
+      return { success: true, warning: "Foto dihapus dari galeri, tetapi file gagal dihapus dari penyimpanan. Hapus file secara manual." };
+    }
+  } catch {
+    return { error: "Foto gagal dihapus. Silakan coba lagi." };
   }
-  await serialize(() => writeSettings({ winners }));
   revalidatePath("/");
   revalidatePath("/admin");
   return { success: true };
@@ -188,6 +283,8 @@ export async function getAdminData() {
   return {
     images: images.sort((a, b) => b.votes - a.votes || a.createdAt.localeCompare(b.createdAt)),
     deadline: settings.votingDeadline,
+    uploadClosed: isUploadClosed(settings),
+    uploadDeadline: settings.uploadDeadline ?? null,
     winners: settings.winners ?? {},
     closed: !!settings.votingDeadline && Date.now() >= new Date(settings.votingDeadline).getTime(),
   };
@@ -195,7 +292,8 @@ export async function getAdminData() {
 
 export async function getVotingState() {
   await connection();
-  const deadline = (await readSettings().catch(() => ({ votingDeadline: null }))).votingDeadline;
+  const settings = await readSettings().catch(() => ({ votingDeadline: null }) as SiteSettings);
+  const deadline = settings.votingDeadline;
   const visitorId = (await cookies()).get("voter")?.value;
   const [images, votes] = visitorId
     ? await Promise.all([
@@ -214,6 +312,8 @@ export async function getVotingState() {
   ];
   return {
     deadline,
+    uploadClosed: isUploadClosed(settings),
+    uploadDeadline: settings.uploadDeadline ?? null,
     closed: !!deadline && Date.now() >= new Date(deadline).getTime(),
     votedCategories,
     votedImageIds: votes.filter((vote) => vote.visitorId === visitorId).map((vote) => vote.imageId),
@@ -227,13 +327,8 @@ export async function getWinners(): Promise<Record<Gender, ImageRecord | null>> 
   if (!settings.votingDeadline || Date.now() < new Date(settings.votingDeadline).getTime())
     return none;
   const images = await loadRecords<ImageRecord>(recordsFile).catch(() => []);
-  // Admin's manual pick wins; otherwise fall back to the most-voted photo.
   const pick = (gender: Gender) =>
-    images.find((image) => image.id === settings.winners?.[gender] && image.gender === gender) ??
-    images
-      .filter((image) => image.gender === gender && image.votes > 0)
-      .sort((a, b) => b.votes - a.votes || a.createdAt.localeCompare(b.createdAt))[0] ??
-    null;
+    images.find((image) => image.id === settings.winners?.[gender] && image.gender === gender) ?? null;
   return { female: pick("female"), male: pick("male") };
 }
 
@@ -264,7 +359,8 @@ export async function uploadImage(formData: FormData) {
   await mkdir(dataDir, { recursive: true });
   await mkdir(uploadsDir, { recursive: true });
   try {
-    await serialize(async () => {
+    const result = await serialize(async () => {
+      if (isUploadClosed(await readSettings())) return "closed";
       const images = await loadRecords<ImageRecord>(recordsFile);
       await writeFile(path.join(uploadsDir, record.file), bytes, { flag: "wx" });
       try {
@@ -274,6 +370,7 @@ export async function uploadImage(formData: FormData) {
         throw error;
       }
     });
+    if (result === "closed") return { error: "Upload foto sudah ditutup." };
   } catch {
     return { error: "Upload failed. Try again." };
   }

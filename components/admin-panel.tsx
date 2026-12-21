@@ -3,10 +3,16 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import LocalTime from "@/components/local-time";
+import DateTimePicker from "@/components/date-time-picker";
 import {
   adminLogin,
   adminLogout,
+  deleteImage,
   clearVotingDeadline,
+  closeVoting,
+  closeUpload,
+  setUploadDeadline,
+  clearUploadDeadline,
   setVotingDeadline,
   setVotingDuration,
   setManualWinner,
@@ -26,6 +32,8 @@ type Props = {
   images: Image[];
   deadline: string | null;
   closed: boolean;
+  uploadClosed: boolean;
+  uploadDeadline: string | null;
   winners: Partial<Record<Gender, string>>;
 } | null;
 
@@ -69,18 +77,17 @@ export default function AdminPanel({ data }: { data: Props }) {
         </form>
       </main>
     );
-  const { images, deadline, closed, winners } = data;
+  const { images, deadline, closed, uploadClosed, uploadDeadline, winners } = data;
   const totalVotes = images.reduce((total, image) => total + image.votes, 0);
-  const femaleWinner = images
-    .filter((image) => image.gender === "female")
-    .sort((a, b) => b.votes - a.votes)[0];
-  const maleWinner = images
-    .filter((image) => image.gender === "male")
-    .sort((a, b) => b.votes - a.votes)[0];
+  const femaleWinner = images.find((image) => image.id === winners.female && image.gender === "female");
+  const maleWinner = images.find((image) => image.id === winners.male && image.gender === "male");
   const localDeadline = deadline
     ? new Date(new Date(deadline).getTime() - new Date(deadline).getTimezoneOffset() * 60_000)
         .toISOString()
         .slice(0, 16)
+    : "";
+  const localUploadDeadline = uploadDeadline
+    ? new Date(new Date(uploadDeadline).getTime() - new Date(uploadDeadline).getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
     : "";
   const updateStatus = (result: { error?: string; success?: boolean }, successMessage: string) => {
     setError(result.error || "");
@@ -108,6 +115,57 @@ export default function AdminPanel({ data }: { data: Props }) {
         <span className="eyebrow">CHRISTMAS VOTING RESULTS</span>
         <h1>Voting dashboard</h1>
         <p className="admin-description">Peringkat foto berdasarkan jumlah vote terbanyak.</p>
+        <div className="deadline-card">
+          <strong>UPLOAD FOTO</strong>
+          <p>{uploadClosed ? "Upload foto ditutup." : "Upload foto dibuka."}</p>
+          <div className="deadline-actions">
+            <button type="button" disabled={busy} onClick={() => startTransition(async () =>
+              updateStatus(await (uploadClosed ? clearUploadDeadline() : closeUpload()), "Status upload diperbarui."))}>
+              {uploadClosed ? "BUKA UPLOAD" : "TUTUP UPLOAD"}
+            </button>
+          </div>
+        </div>
+        {uploadClosed ? (
+          <div className="voting-locked" role="status">
+            <span aria-hidden="true">✳</span>
+            <div><strong>Album sedang beristirahat</strong><p>Buka upload foto terlebih dahulu untuk mengatur tanggal penutupannya.</p></div>
+          </div>
+        ) : <form className="deadline-card" action={(form) => startTransition(async () => {
+          const local = String(form.get("deadline") || "");
+          if (local) form.set("deadline", new Date(local).toISOString());
+          updateStatus(await setUploadDeadline(form), "Jadwal upload tersimpan.");
+        })}>
+          <strong>JADWAL UPLOAD FOTO</strong>
+          <p>
+            {uploadClosed ? "Upload foto ditutup" : uploadDeadline ? "Upload foto ditutup pada" : "Upload foto dibuka tanpa batas waktu"}
+            {uploadDeadline && <>: <LocalTime value={uploadDeadline} options={{ dateStyle: "medium", timeStyle: "short" }} /></>}
+          </p>
+          <DateTimePicker id="upload-deadline" initialValue={localUploadDeadline} />
+          <div className="deadline-actions">
+            <button disabled={busy}>SIMPAN JADWAL</button>
+            {uploadDeadline && <button type="button" disabled={busy} onClick={() => startTransition(async () =>
+              updateStatus(await clearUploadDeadline(), "Jadwal dibatalkan; upload dibuka."))}>
+              BATALKAN JADWAL & BUKA UPLOAD
+            </button>}
+          </div>
+        </form>}
+        <div className="deadline-card">
+          <strong>VOTING</strong>
+          <p>{closed ? "Voting ditutup." : "Voting dibuka."}</p>
+          <div className="deadline-actions">
+            <button type="button" disabled={busy} onClick={() => startTransition(async () =>
+              updateStatus(await (closed ? clearVotingDeadline() : closeVoting()), "Status voting diperbarui."))}>
+              {closed ? "BUKA VOTING" : "TUTUP VOTING"}
+            </button>
+          </div>
+        </div>
+        {closed && error && <p className="admin-error" role="alert">{error}</p>}
+        {closed ? (
+          <div className="voting-locked" role="status">
+            <span aria-hidden="true">✳</span>
+            <div><strong>Jadwal menunggu untuk dibuka</strong><p>Buka voting terlebih dahulu untuk mengatur durasi atau tanggal penutupannya.</p></div>
+          </div>
+        ) : <>
         <form
           className="deadline-card"
           action={(form) =>
@@ -191,8 +249,7 @@ export default function AdminPanel({ data }: { data: Props }) {
           <div>
             <strong>ATAU PILIH TANGGAL PENUTUPAN</strong>
           </div>
-          <label htmlFor="deadline">TANGGAL & JAM</label>
-          <input id="deadline" type="datetime-local" name="deadline" defaultValue={localDeadline} />
+          <DateTimePicker id="deadline" initialValue={localDeadline} />
           <div className="deadline-actions">
             <button type="submit" disabled={busy}>
               SIMPAN JADWAL
@@ -215,6 +272,7 @@ export default function AdminPanel({ data }: { data: Props }) {
             )}
           </div>
         </form>
+        </>}
         <div className="admin-stats">
           <article>
             <span>TOTAL FOTO</span>
@@ -226,18 +284,17 @@ export default function AdminPanel({ data }: { data: Props }) {
           </article>
           <article>
             <span>JUARA PEREMPUAN</span>
-            <strong>{femaleWinner?.votes ?? 0} vote</strong>
+            <strong>{femaleWinner ? femaleWinner.title : "Belum dipilih"}</strong>
           </article>
           <article>
             <span>JUARA LAKI-LAKI</span>
-            <strong>{maleWinner?.votes ?? 0} vote</strong>
+            <strong>{maleWinner ? maleWinner.title : "Belum dipilih"}</strong>
           </article>
         </div>
         <section className="manual-winners">
           <h2>Pilih juara secara manual</h2>
           <p>
-            Pilih satu foto perempuan dan satu foto laki-laki. Pilihan ini menggantikan hasil
-            otomatis.
+            Pilih pemenang untuk setiap kategori. Pemenang ditampilkan setelah voting ditutup; tidak ada pemilihan otomatis.
           </p>
           {(["female", "male"] as const).map((gender) => {
             const candidates = images.filter((image) => image.gender === gender);
@@ -257,7 +314,7 @@ export default function AdminPanel({ data }: { data: Props }) {
                 <input type="hidden" name="gender" value={gender} />
                 <label htmlFor={`winner-${gender}`}>Juara {genderLabel[gender]}</label>
                 <select id={`winner-${gender}`} name="imageId" defaultValue={winners[gender] ?? ""}>
-                  <option value="">Otomatis · vote terbanyak</option>
+                  <option value="">Belum dipilih</option>
                   {candidates.map((image) => (
                     <option value={image.id} key={image.id}>
                       {image.title} · {image.votes} vote
@@ -289,6 +346,7 @@ export default function AdminPanel({ data }: { data: Props }) {
                 <th>NAMA FOTO</th>
                 <th>TANGGAL UPLOAD</th>
                 <th>VOTE</th>
+                <th>AKSI</th>
               </tr>
             </thead>
             <tbody>
@@ -334,12 +392,25 @@ export default function AdminPanel({ data }: { data: Props }) {
                         <td>
                           <strong className="vote-total">{image.votes}</strong>
                         </td>
+                        <td>
+                          <button type="button" className="admin-delete" disabled={busy}
+                            onClick={() => {
+                              if (!window.confirm(`Hapus foto "${image.title}"? Foto tidak dapat dipulihkan. Vote yang sudah diberikan tetap menggunakan kuota pemilih.`)) return;
+                              startTransition(async () => {
+                                const result = await deleteImage(image.id);
+                                if (result.warning) { window.alert(result.warning); window.location.reload(); }
+                                else updateStatus(result, "Foto dihapus.");
+                              });
+                            }}>
+                            HAPUS
+                          </button>
+                        </td>
                       </tr>
                     );
                   })
               ) : (
                 <tr>
-                  <td colSpan={6}>Belum ada foto yang diupload.</td>
+                  <td colSpan={7}>Belum ada foto yang diupload.</td>
                 </tr>
               )}
             </tbody>

@@ -88,12 +88,16 @@ export default function VotingGallery({
   initialImages = [],
   deadline = null,
   votingClosed: serverClosed = false,
+  uploadClosed: serverUploadClosed = false,
+  uploadDeadline = null,
   votedCategories = [],
   votedImageIds = [],
 }: {
   initialImages?: ImageRecord[];
   deadline?: string | null;
   votingClosed?: boolean;
+  uploadClosed?: boolean;
+  uploadDeadline?: string | null;
   votedCategories?: string[];
   votedImageIds?: string[];
 }) {
@@ -105,6 +109,8 @@ export default function VotingGallery({
   const [myVotes, setMyVotes] = useState<string[]>(votedImageIds);
   const [remaining, setRemaining] = useState<number | null>(null);
   const votingClosed = serverClosed || remaining === 0;
+  const [uploadExpired, setUploadExpired] = useState(false);
+  const uploadClosed = serverUploadClosed || uploadExpired;
   const [winners, setWinners] = useState<Winners | null>(null);
   const [celebrate, setCelebrate] = useState(false);
 
@@ -134,6 +140,14 @@ export default function VotingGallery({
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
   }, [deadline]);
+
+  useEffect(() => {
+    if (!uploadDeadline) return;
+    const update = () => setUploadExpired(Date.now() >= new Date(uploadDeadline).getTime());
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [uploadDeadline]);
 
   function submitUpload(formData: FormData) {
     startTransition(async () => {
@@ -241,7 +255,15 @@ export default function VotingGallery({
           </h2>
           <p>Pick a moment that made your year yours. Photos only, please.</p>
         </div>
-        <form className="upload-card" action={submitUpload}>
+        {uploadClosed ? (
+          <div className="upload-closed" role="status">
+            <span className="upload-closed-sparkle" aria-hidden="true">✳</span>
+            <span className="upload-closed-label">THE ALBUM IS SEALED</span>
+            <h3>Kenangan sudah <em>terkumpul.</em></h3>
+            <p>Terima kasih sudah berbagi cerita. Upload foto telah ditutup, tetapi kenangannya tetap bisa dinikmati.</p>
+            <a href="#gallery">LIHAT GALERI <span aria-hidden="true">↗</span></a>
+          </div>
+        ) : <form className="upload-card" action={submitUpload}>
           <label className="upload-drop" htmlFor="photo">
             <span className="upload-symbol">＋</span>
             <strong>{preview ? "Looking good." : "Drop a photo here"}</strong>
@@ -293,7 +315,7 @@ export default function VotingGallery({
             {busy ? "ADDING YOUR PHOTO…" : "ADD TO THE ALBUM ↗"}
           </button>
           <p className="privacy-note">No account, no fuss. Just your photo in the album.</p>
-        </form>
+        </form>}
       </section>
       {winners && (
         <div className="winner-banners">

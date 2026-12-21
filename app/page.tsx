@@ -9,6 +9,8 @@ async function Gallery() {
       initialImages={images}
       deadline={voting.deadline}
       votingClosed={voting.closed}
+      uploadClosed={voting.uploadClosed}
+      uploadDeadline={voting.uploadDeadline}
       votedCategories={voting.votedCategories}
       votedImageIds={voting.votedImageIds}
     />
