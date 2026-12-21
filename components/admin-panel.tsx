@@ -377,7 +377,7 @@ export default function AdminPanel({ data }: { data: Props }) {
                         <td>
                           <img
                             className="admin-thumb"
-                            src={`/uploads/${encodeURIComponent(image.file)}`}
+                            src={image.file}
                             alt=""
                           />
                         </td>

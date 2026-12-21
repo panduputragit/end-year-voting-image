@@ -47,7 +47,7 @@ function Celebration({ winners, onClose }: { winners: Winners; onClose: () => vo
               style={{ animationDelay: `${0.5 + index * 1.1}s` }}
             >
               <span className="winner-badge">🏆 JUARA 1 · {genderLabel[gender].toUpperCase()}</span>
-              <img src={`/uploads/${encodeURIComponent(winner.file)}`} alt={winner.title} />
+              <img src={winner.file} alt={winner.title} />
               <strong>{winner.title}</strong>
               <p>
                 {winner.votes} {winner.votes === 1 ? "vote" : "votes"}
@@ -150,6 +150,11 @@ export default function VotingGallery({
   }, [uploadDeadline]);
 
   function submitUpload(formData: FormData) {
+    const file = formData.get("image");
+    if (file instanceof File && file.size > 4 * 1024 * 1024) {
+      setNotice("Choose an image smaller than 4 MB.");
+      return;
+    }
     startTransition(async () => {
       const result = await uploadImage(formData);
       setNotice(result.error || "Your photo is in the gallery.");
@@ -270,7 +275,7 @@ export default function VotingGallery({
             <span>
               {preview
                 ? "Choose another image anytime"
-                : "or click to browse · JPG, PNG, WEBP · up to 8MB"}
+                : "or click to browse · JPG, PNG, WEBP · up to 4MB"}
             </span>
             <input
               id="photo"
@@ -314,7 +319,7 @@ export default function VotingGallery({
           <button className="submit-button" disabled={busy}>
             {busy ? "ADDING YOUR PHOTO…" : "ADD TO THE ALBUM ↗"}
           </button>
-          <p className="privacy-note">No account, no fuss. Just your photo in the album.</p>
+          <p className="privacy-note">Satu kesempatan upload per perangkat/browser. Foto yang sudah dikirim tidak dapat dikirim ulang.</p>
         </form>}
       </section>
       {winners && (
@@ -324,7 +329,7 @@ export default function VotingGallery({
               winners[gender] && (
                 <section className="winner-banner" key={gender}>
                   <img
-                    src={`/uploads/${encodeURIComponent(winners[gender].file)}`}
+                    src={winners[gender].file}
                     alt={winners[gender].title}
                   />
                   <div>
@@ -359,7 +364,7 @@ export default function VotingGallery({
               <article className="photo-card" key={image.id}>
                 <div className="photo-wrap">
                   <img
-                    src={`/uploads/${encodeURIComponent(image.file)}`}
+                    src={image.file}
                     alt={image.title}
                     loading="lazy"
                   />
