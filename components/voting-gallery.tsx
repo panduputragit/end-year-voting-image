@@ -151,8 +151,8 @@ export default function VotingGallery({
 
   function submitUpload(formData: FormData) {
     const file = formData.get("image");
-    if (file instanceof File && file.size > 4 * 1024 * 1024) {
-      setNotice("Choose an image smaller than 4 MB.");
+    if (file instanceof File && file.size > 20 * 1024 * 1024) {
+      setNotice("Choose an image no larger than 20 MB.");
       return;
     }
     startTransition(async () => {
@@ -275,7 +275,7 @@ export default function VotingGallery({
             <span>
               {preview
                 ? "Choose another image anytime"
-                : "or click to browse · JPG, PNG, WEBP · up to 4MB"}
+                : "or click to browse · JPG, PNG, WEBP · up to 20MB"}
             </span>
             <input
               id="photo"

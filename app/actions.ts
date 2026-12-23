@@ -73,7 +73,7 @@ async function loadImages(): Promise<ImageRecord[]> {
   for (const vote of votes) if (vote.image_id) counts.set(vote.image_id, (counts.get(vote.image_id) ?? 0) + 1);
   return images.map(image => ({ id: image.id, file: image.file, title: image.title, gender: image.gender ?? undefined, createdAt: image.created_at, votes: counts.get(image.id) ?? 0 }));
 }
-const maxSize = 4 * 1024 * 1024;
+const maxSize = 20 * 1024 * 1024;
 const mimeExtensions: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -319,7 +319,7 @@ export async function getWinners(): Promise<Record<Gender, ImageRecord | null>> 
 export async function uploadImage(formData: FormData) {
   const file = formData.get("image");
   if (!(file instanceof File) || file.size < 1 || file.size > maxSize)
-    return { error: "Choose an image no larger than 4 MB." };
+    return { error: "Choose an image no larger than 20 MB." };
   const bytes = Buffer.from(await file.arrayBuffer());
   const mime = await identifyImage(bytes);
   if (!mime || mimeExtensions[mime] !== mimeExtensions[file.type])
